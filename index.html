@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <title>pirate image search</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: 'Cairo', Tahoma, Arial, sans-serif; background: #f9f9f9; margin:0;}
+    .main-box {max-width:900px; margin:40px auto; background:#fff; border-radius:18px; box-shadow:0 6px 32px #0001; padding:32px;}
+    h1 { font-size:2.3em; color:#20457c; margin-bottom:6px; letter-spacing:-1px;}
+    .desc {color:#333; font-size:1.1em; margin-bottom:30px;}
+    .search-bar {display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:20px;}
+    .search-bar input[type='text']{flex:3; min-width:180px; padding:8px 12px; font-size:1.08em; border-radius:5px; border:1px solid #aaa;}
+    .search-bar select, .search-bar input[type='number']{
+      padding:8px 8px;
+      border-radius:5px;
+      border:1px solid #aaa;
+      font-size:1em;
+    }
+    .search-bar button{padding:8px 26px; background:#20457c; color:#fff; border:0; border-radius:7px; font-size:1.07em; cursor:pointer;}
+    .images-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:22px; margin-top:30px;}
+    .img-card{background:#f6f7fb; border-radius:10px; box-shadow:0 0 10px #0002; padding:9px; text-align:center;}
+    .img-card img{max-width:100%; max-height:175px; border-radius:7px;}
+    .img-card a{display:inline-block; margin-top:7px; color:#20457c; text-decoration:none; font-weight:bold;}
+    @media(max-width:600px){
+      .main-box{padding:10px;}
+      .search-bar{gap:6px;}
+    }
+  </style>
+</head>
+<body>
+  <div class="main-box">
+    <h1>pirate image search</h1>
+    <div class="desc">
+      ابحث عن الصور من عدة محركات مشهورة.<br>
+      اختر المحرك وأدخل الكلمة المفتاحية، ويمكنك تحديد دقة دنيا للصورة.<br>
+      اضغط على "تحميل" أسفل أي صورة متوفرة.<br>
+      ملاحظة: بعض المحركات تعرض النتائج كرابط خارجي.
+    </div>
+    <form class="search-bar" id="searchForm" onsubmit="doSearch(); return false;">
+      <input type="text" id="query" placeholder="اكتب ما تريد البحث عنه..." required>
+      <select id="engine">
+        <option value="google">Google</option>
+        <option value="bing">Bing</option>
+        <option value="yandex">Yandex</option>
+        <option value="duckduckgo">DuckDuckGo</option>
+        <option value="unsplash">Unsplash</option>
+        <option value="pixabay">Pixabay</option>
+      </select>
+      <input type="number" id="minWidth" placeholder="أقل عرض (px)" min="1" style="width:95px;">
+      <input type="number" id="minHeight" placeholder="أقل ارتفاع (px)" min="1" style="width:110px;">
+      <button type="submit">بحث</button>
+    </form>
+    <div id="results"></div>
+  </div>
+<script>
+function getGoogleUrl(q, w, h) {
+  // الفلاتر على جوجل تكون بهذه الصيغة
+  let filt = '';
+  if(w||h) filt = `,isz:lt,iszw:${w||320},iszh:${h||320}`;
+  return `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}${filt}`;
+}
+function getBingUrl(q, w, h) {
+  let filt = '';
+  if(w||h) filt = `&qft=+filterui:imagesize-custom_${w||320}_${h||320}`;
+  return `https://www.bing.com/images/search?q=${encodeURIComponent(q)}${filt}`;
+}
+function getYandexUrl(q, w, h) {
+  let filt = '';
+  if(w||h) filt = `&isize=eq&iw=${w||320}&ih=${h||320}`;
+  return `https://yandex.com/images/search?text=${encodeURIComponent(q)}${filt}`;
+}
+function getDuckDuckGoUrl(q) {
+  return `https://duckduckgo.com/?q=${encodeURIComponent(q)}&iax=images&ia=images`;
+}
+function getUnsplashApi(q, w, h) {
+  // لا يوجد فلتر دقة مباشر مجاني في النسخة العامة
+  return `https://unsplash.com/napi/search/photos?query=${encodeURIComponent(q)}&per_page=24`;
+}
+function getPixabayApi(q, w, h) {
+  // لا يوجد فلتر دقة مباشر مجاني بدون API key
+  return `https://pixabay.com/api/?key=39139573-7a9b7b001b542f5c50e0cb4bf&q=${encodeURIComponent(q)}&image_type=photo&per_page=24`;
+}
+async function doSearch() {
+  let q = document.getElementById('query').value.trim();
+  let engine = document.getElementById('engine').value;
+  let minWidth = document.getElementById('minWidth').valueAsNumber;
+  let minHeight = document.getElementById('minHeight').valueAsNumber;
+  let results = document.getElementById('results');
+  results.innerHTML = `<p style='padding:30px;font-size:1.1em'>... جاري جلب النتائج ...</p>`;
+
+  // محركات تدعم فقط روابط خارجية
+  if(['google','bing','yandex','duckduckgo'].includes(engine)) {
+    let url = '';
+    if(engine=='google') url = getGoogleUrl(q,minWidth,minHeight);
+    else if(engine=='bing') url = getBingUrl(q,minWidth,minHeight);
+    else if(engine=='yandex') url = getYandexUrl(q,minWidth,minHeight);
+    else url = getDuckDuckGoUrl(q);
+    results.innerHTML = `
+      <div style="margin-top:40px;text-align:center;">
+        <a href="${url}" target="_blank" style="padding:14px 32px;border-radius:9px;background:#20457c;color:#fff;text-decoration:none;font-size:1.3em;">شاهد نتائج الصور على ${engine.charAt(0).toUpperCase()+engine.substring(1)}</a>
+        <div style="margin-top:36px;"><img src="https://i.imgur.com/2nVWuF4.png" alt="search engine" style="width:160px;max-width:100%;opacity:.23"></div>
+      </div>`;
+    return;
+  }
+  // محركات API مباشرة (Unsplash, Pixabay)
+  let images = [];
+  if(engine=='unsplash') {
+    let resp = await fetch(getUnsplashApi(q,minWidth,minHeight));
+    let data = await resp.json();
+    images = data.results.map(img => ({
+      thumb: img.urls.small,
+      full: img.urls.full,
+      width: img.width,
+      height: img.height,
+      alt: img.alt_description || q
+    })).filter(img => (!minWidth||img.width>=minWidth) && (!minHeight||img.height>=minHeight));
+  } else if(engine=='pixabay') {
+    let resp = await fetch(getPixabayApi(q,minWidth,minHeight));
+    let data = await resp.json();
+    images = data.hits.map(img => ({
+      thumb: img.previewURL,
+      full: img.largeImageURL,
+      width: img.imageWidth,
+      height: img.imageHeight,
+      alt: img.tags
+    })).filter(img => (!minWidth||img.width>=minWidth) && (!minHeight||img.height>=minHeight));
+  }
+  if(images.length === 0) {
+    results.innerHTML = `<p style='padding:40px;font-size:1.15em'>لا توجد نتائج متاحة.<br>جرب استخدام محرك آخر أو كلمات مفتاحية مختلفة.</p>`;
+    return;
+  }
+  results.innerHTML = `<div class="images-grid">`+
+    images.map(img=>`
+      <div class="img-card">
+        <img src="${img.thumb}" alt="${img.alt}">
+        <div style="font-size:.99em;color:#555;margin:7px 0 4px">[${img.width}×${img.height}]</div>
+        <a href="${img.full}" download target="_blank">تحميل</a>
+      </div>
+    `).join('')+`</div>`;
+}
+</script>
+</body>
+</html>
